@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { isAddress, getAddress } from "viem";
 import { normalize } from "viem/ens";
 import { z } from "zod";
@@ -416,7 +417,7 @@ export async function POST(request: Request, context: Context) {
         error: null,
         createdAt: new Date().toISOString(),
       });
-      setImmediate(async () => {
+      const execute = async () => {
         try {
           // runScan is shared with the scheduler, so a manual scan and a
           // monitored scan cannot drift apart.
@@ -425,7 +426,11 @@ export async function POST(request: Request, context: Context) {
             onStage: (stage) => db.stageJob(id, "running", stage),
           });
           if (input.explain) {
-            db.stageJob(id, "running", "Requesting the optional AI explanation");
+            db.stageJob(
+              id,
+              "running",
+              "Requesting the optional AI explanation",
+            );
             await explain(s, null);
             db.stageJob(id, "complete", "Scan complete");
           }
@@ -437,10 +442,25 @@ export async function POST(request: Request, context: Context) {
             e instanceof Error ? e.message : "Scan failed",
           );
         }
-      });
+      };
+      // A later poll on Vercel can reach a different instance with a different
+      // SQLite file. Return this observation in the same request instead.
+      if (process.env.VERCEL) {
+        await execute();
+        const job = db.getJob(id);
+        if (!job || job.status === "failed")
+          throw new HttpError(502, job?.error || "Scan could not be completed");
+        return Response.json(
+          { ...job, inference: db.latestAI(id) },
+          { status: 201 },
+        );
+      }
+      after(execute);
       return Response.json({ id }, { status: 202 });
     }
     if (p[0] === "monitors") {
+      if (process.env.VERCEL)
+        throw new HttpError(503, "Scheduled monitoring requires a persistent server. Read-only scans remain available.");
       protect(request, true);
       if (p[1] === "run") {
         // Run one monitor now, using the same lock as the scheduler so a manual

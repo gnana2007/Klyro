@@ -74,6 +74,7 @@ export function schedulerStatus() {
     heartbeat.lastTickAt !== null &&
     Date.now() - Date.parse(heartbeat.lastTickAt) < TICK_MS * 4;
   return {
+    supported: !process.env.VERCEL && process.env.MONITOR_ENABLED !== "false",
     enabled: localAlive || fresh,
     runningInThisInstance: localAlive,
     heartbeat: heartbeat,
@@ -168,9 +169,19 @@ export async function tick(now = new Date()) {
 }
 
 export function startScheduler() {
+  if (process.env.VERCEL)
+    return {
+      ...schedulerStatus(),
+      enabled: false,
+      reason: "Scheduled monitoring requires a persistent server",
+    };
   if (state.timer) return schedulerStatus();
   if (process.env.MONITOR_ENABLED === "false")
-    return { ...schedulerStatus(), enabled: false, reason: "MONITOR_ENABLED=false" };
+    return {
+      ...schedulerStatus(),
+      enabled: false,
+      reason: "MONITOR_ENABLED=false",
+    };
   state.recovery = monitor.recoverAfterRestart();
   state.startedAt = new Date().toISOString();
   state.timer = setInterval(() => {

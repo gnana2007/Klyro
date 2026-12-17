@@ -15,7 +15,7 @@ it("rejects a foreign origin but accepts a configured application origin", () =>
     protect(new Request(origin + "/api/scans", { headers: { origin } })),
   ).not.toThrow();
 });
-it("accepts same-origin requests on any port but blocks cross-site origins", () => {
+it("compares complete origins, including hosts and ports", () => {
   // The deployment port is not known in advance; a production build served on
   // a second local port is still legitimately same-origin.
   const json = { "content-type": "application/json" };
@@ -24,10 +24,22 @@ it("accepts same-origin requests on any port but blocks cross-site origins", () 
   ).toBe(true);
   expect(
     isSameOrigin("http://127.0.0.1:3000/api/diffs", "http://127.0.0.1:3100"),
-  ).toBe(true);
+  ).toBe(false);
   expect(
     isSameOrigin("https://klyro.example/api/diffs", "https://klyro.example"),
   ).toBe(true);
+  // Regression: equal HTTPS ports must never bypass the hostname check.
+  expect(
+    isSameOrigin("https://klyro.example/api/scans", "https://evil.invalid"),
+  ).toBe(false);
+  expect(() =>
+    protect(
+      new Request("https://klyro.example/api/scans", {
+        method: "POST",
+        headers: { origin: "https://evil.invalid", ...json },
+      }),
+    ),
+  ).toThrow("Origin not allowed");
   // Different host or scheme is a different origin.
   expect(
     isSameOrigin("http://127.0.0.1:3000/api/diffs", "https://evil.invalid"),

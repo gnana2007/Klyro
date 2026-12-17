@@ -126,6 +126,8 @@ test("an account switch in the wallet updates the header", async ({ page }) => {
 });
 
 test("a network change in the wallet updates the header label", async ({ page }) => {
+  const renderErrors: string[] = [];
+  page.on("console", message => { if (message.type() === "error" && message.text().includes("Cannot update a component")) renderErrors.push(message.text()); });
   await installWallet(page);
   await page.goto("/app?view=scanner");
   await page.locator("header.app-topbar").getByRole("button", { name: /connect wallet/i }).click();
@@ -137,6 +139,7 @@ test("a network change in the wallet updates the header label", async ({ page })
     );
   });
   await expect(page.locator("header.app-topbar .wallet-net")).toContainText("Sepolia");
+  expect(renderErrors).toEqual([]);
 });
 
 test("the network menu switches only after the operator clicks a network", async ({ page }) => {

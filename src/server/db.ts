@@ -41,8 +41,12 @@ export function databaseLocation(): {
   if (configured)
     return {
       path: configured,
-      durable: true,
-      reason: "DATABASE_PATH is set",
+      durable: !process.env.VERCEL && configured !== ":memory:",
+      reason: process.env.VERCEL
+        ? "Serverless SQLite is instance-local even with DATABASE_PATH set"
+        : configured === ":memory:"
+          ? "In-memory database"
+          : "DATABASE_PATH is set",
     };
   if (process.env.VERCEL)
     return {
@@ -234,7 +238,7 @@ export function stageJob(
  * scheduled scan gets a completed job row marked with its trigger. Both paths
  * therefore produce identical, queryable history.
  */
-export function saveSnapshot(s: Snapshot, trigger = "manual") {
+export function saveSnapshot(s: Snapshot, trigger = "manual", complete = true) {
   const existing = database()
     .prepare("SELECT id FROM jobs WHERE id=?")
     .get(s.id) as { id: string } | undefined;
@@ -258,7 +262,7 @@ export function saveSnapshot(s: Snapshot, trigger = "manual") {
       s.scannedAt,
       JSON.stringify(s),
     );
-  stageJob(s.id, "complete", "Scan complete");
+  if (complete) stageJob(s.id, "complete", "Scan complete");
 }
 export function getSnapshot(id: string): Snapshot | null {
   const row = database()

@@ -38,9 +38,11 @@ export default function WalletButton({
   const [installHint, setInstallHint] = useState(false);
   const [error, setError] = useState("");
   const control = useRef<HTMLDivElement | null>(null);
+  const walletRef = useRef<WalletInfo | null>(null);
 
   const publish = useCallback(
     (next: WalletInfo | null) => {
+      walletRef.current = next;
       setWallet(next);
       // Other views (Operate) read the same state instead of holding a second
       // copy that could disagree with the header.
@@ -76,17 +78,12 @@ export default function WalletButton({
           publish({ address, chainId: chainId ?? 0 }),
         );
     });
-    const stopChain = onChainChanged((chainId) =>
-      setWallet((current) => {
-        if (!current) return current;
-        const next = { ...current, chainId };
-        (window as unknown as { klyroWallet?: WalletInfo | null }).klyroWallet =
-          next;
-        window.dispatchEvent(new Event("klyro:wallet"));
-        onWallet?.(next);
-        return next;
-      }),
-    );
+    const stopChain = onChainChanged((chainId) => {
+      const current = walletRef.current;
+      // Notify other views in the event handler, never inside a React state
+      // updater, which React may execute during rendering or replay.
+      if (current) publish({ ...current, chainId });
+    });
     return () => {
       live = false;
       stopAccounts();
