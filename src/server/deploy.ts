@@ -96,6 +96,8 @@ export async function prepareDeployment(chainId: number, owner: string) {
   let chainIdMatches: boolean | null = null;
   let feeData: { gasPrice: string | null } = { gasPrice: null };
   try {
+    // Disabled networks need no live fee quote or provider request.
+    if (deployable) {
     const c = client(chainId);
     const [id, block, gasPrice] = await Promise.all([
       c.getChainId(),
@@ -105,6 +107,7 @@ export async function prepareDeployment(chainId: number, owner: string) {
     chainIdMatches = id === chainId;
     blockNumber = block.toString();
     feeData = { gasPrice: gasPrice === null ? null : gasPrice.toString() };
+    }
   } catch {
     chainIdMatches = null;
   }

@@ -4,7 +4,7 @@ test("marketing page leads to the real investigation workbench", async ({
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Know what your hooks are capable of." }),
+    page.getByRole("heading", { name: "Read the hook. Trace the changes." }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Investigate a hook" }).click();
   await expect(
@@ -20,8 +20,12 @@ test("scanner, validation, history and responsive layout", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Scan a hook", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Find hooks without an address" })).toBeVisible();
-  await expect(page.getByRole("option", { name: "Local fixture" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Find hooks without an address" }),
+  ).toBeVisible();
+  await expect(page.getByRole("option", { name: "Local fixture" })).toHaveCount(
+    0,
+  );
   await page.getByLabel("Hook address", { exact: true }).fill("invalid");
   expect(
     await page
@@ -50,8 +54,12 @@ test("API rejects invalid addresses and fabricated scan IDs", async ({
   });
   expect(response.status()).toBe(400);
   expect((await request.get("/api/scans/does-not-exist")).status()).toBe(404);
-  expect((await request.get("/api/discover/sepolia?blocks=1")).status()).toBe(400);
-  expect((await request.get("/api/ens/resolve?name=not-an-ens-name")).status()).toBe(400);
+  expect((await request.get("/api/discover/sepolia?blocks=1")).status()).toBe(
+    400,
+  );
+  expect(
+    (await request.get("/api/ens/resolve?name=not-an-ens-name")).status(),
+  ).toBe(400);
 });
 test("real scan evidence trail and public passport", async ({
   page,
@@ -80,7 +88,13 @@ test("real scan evidence trail and public passport", async ({
   await expect(
     page.locator(".graph-column .node.selected").first(),
   ).toContainText(title.split("\n")[0]);
-  await expect(page.locator(test.info().project.name === "mobile" ? "svg.evidence-map-mobile" : "svg.evidence-map")).toBeVisible();
+  await expect(
+    page.locator(
+      test.info().project.name === "mobile"
+        ? "svg.evidence-map-mobile"
+        : "svg.evidence-map",
+    ),
+  ).toBeVisible();
   await page.screenshot({
     path: "evidence/screenshots/evidence-" + test.info().project.name + ".png",
     fullPage: true,
@@ -148,4 +162,21 @@ test("saved observations open in the comparison workspace with evidence links", 
   await expect(
     page.getByRole("heading", { name: "Follow a finding to its evidence" }),
   ).toBeVisible();
+});
+
+test("landing address entry decodes flags and preserves the chosen network", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Network", { exact: true }).selectOption("8453");
+  const address = "0x0000000000000000000000000000000000000080";
+  await page.getByLabel("Contract address", { exact: true }).fill(address);
+  await expect(page.getByText("1 of 14 permission bits enabled")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open investigation", exact: true })
+    .click();
+  await expect(page.getByLabel("Hook address", { exact: true })).toHaveValue(
+    address,
+  );
+  await expect(page.getByLabel("Network", { exact: true })).toHaveValue("8453");
 });

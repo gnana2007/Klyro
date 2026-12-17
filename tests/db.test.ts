@@ -43,6 +43,7 @@ it("falls back to an ephemeral database on a serverless host and reports it", as
     // in-memory tests above already opened.
     vi.resetModules();
     const fallback = await import("../src/server/db");
+    expect(fallback.databaseLocation().durable).toBe(false);
     expect(() => fallback.database()).not.toThrow();
     expect(fallback.databaseLocation().path).toContain("klyro.sqlite");
     expect(fallback.activePath()).not.toBe(process.env.DATABASE_PATH);
@@ -53,4 +54,15 @@ it("falls back to an ephemeral database on a serverless host and reports it", as
   } finally {
     process.env = saved;
   }
+});
+
+
+it("can save a snapshot without marking its activity indexing complete", () => {
+  const s = { ...snapshot(), id: "indexing-pending" };
+  db.createJob({ id: s.id, address: s.address, chainId: s.chainId, status: "running", stage: "Reading code", error: null, createdAt: s.scannedAt });
+  db.saveSnapshot(s, "manual", false);
+  expect(db.getSnapshot(s.id)?.id).toBe(s.id);
+  expect(db.getJob(s.id)?.status).toBe("running");
+  db.stageJob(s.id, "complete", "Scan complete");
+  expect(db.getJob(s.id)?.status).toBe("complete");
 });

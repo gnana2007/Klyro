@@ -11,6 +11,7 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.VERCEL) return;
   if (process.env.MONITOR_ENABLED === "false") return;
   try {
     const { startScheduler } = await import("./server/scheduler");

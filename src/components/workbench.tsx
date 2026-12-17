@@ -102,6 +102,10 @@ export default function Workbench() {
     } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
+    const initialAddress = q.get("address");
+    if (initialAddress && /^0x[0-9a-fA-F]{40}$/.test(initialAddress)) setAddress(initialAddress);
+    const initialChain = Number(q.get("chain"));
+    if (chains.some((chain) => chain.id === initialChain && chain.id !== 31337)) setChainId(initialChain);
     setView(q.get("view") || (q.has("scan") ? "scanner" : "dashboard"));
     setTab(q.get("tab") || "overview");
     setSelectedFinding(q.get("finding") || "");
@@ -148,7 +152,7 @@ export default function Workbench() {
         const j = await api("scans/" + jobId);
         if (!active) return;
         setStage(j.stage);
-        if (j.snapshot) {
+        if (j.snapshot && j.status === "complete") {
           setScan(j.snapshot);
           setAddress(j.snapshot.address);
           setChainId(j.chainId);
@@ -209,7 +213,14 @@ export default function Workbench() {
           !!health?.inferenceConfigured &&
           !!health?.freeCreditsConfirmed,
       });
-      setJobId(j.id);
+      if (j.snapshot) {
+        setJobId(null);
+        setScan(j.snapshot);
+        setInference(j.inference ?? null);
+        setStage(j.stage);
+        setBusy(false);
+        setScans((items) => [j.snapshot, ...items.filter((item) => item.id !== j.id)]);
+      } else setJobId(j.id);
       window.history.replaceState(null, "", "?scan=" + j.id);
     } catch (e) {
       setBusy(false);
@@ -243,6 +254,13 @@ export default function Workbench() {
   }
   return (
     <main id="main" className="container">
+      {health?.storage && !health.storage.durable && (
+        <p className="notice" role="status">
+          Temporary workspace: saved scans and passport links may disappear or be
+          unavailable on another server instance. Download reports you want to keep.
+          Scheduled monitoring requires a persistent server.
+        </p>
+      )}
       {view === "dashboard" ? (
         <Dashboard
           scans={scans}
@@ -347,6 +365,7 @@ export default function Workbench() {
               <label>
                 Network
                 <select
+                  aria-label="Network"
                   value={chainId}
                   onChange={(e) => { setChainId(Number(e.target.value)); setPoolFromBlock(""); setEnsName(""); }}
                 >
@@ -1373,8 +1392,10 @@ function ActivityPanel({ scan }: { scan: Snapshot }) {
         </div>
       ) : (
         <Empty
-          title="No activity in the indexed window"
-          text="A quiet window is not proof of inactivity: older or out-of-range events exist. Rescan with a wider start block to extend the record."
+          title={state?.lastIndexedBlock ? "No activity in the indexed window" : "Activity ledger not indexed"}
+          text={state?.lastIndexedBlock
+            ? "A quiet window is not proof of inactivity: older or out-of-range events exist. Rescan with a wider start block to extend the record."
+            : "No activity ledger has been saved for this hook. This does not mean no events were observed. Rescan to retry indexing."}
         />
       )}
       {state && state.total > limit && (

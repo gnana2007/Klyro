@@ -12,24 +12,14 @@ const buckets = new Map<string, { count: number; start: number }>();
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Same-origin test that works on any port.
- *
- * The deployment port is not known ahead of time (a preview host, a second
- * local port for a production build, a reverse proxy), so pinning the whole
- * origin string rejected legitimate same-origin requests with "Origin not
- * allowed". Two URLs are the same origin here when scheme and host match
- * ignoring the port and any default port. Cross-site origins are still
- * rejected, which is what the check exists for.
+ * Compare complete browser origins, including the port. Preview requests are
+ * compared with their own request URL; other origins must be explicitly allowed.
  */
 export function isSameOrigin(requestUrl: string, origin: string) {
   try {
     const a = new URL(requestUrl);
     const b = new URL(origin);
-    const defaultPort = (u: URL) =>
-      u.port || (u.protocol === "https:" ? "443" : "80");
-    if (defaultPort(a) === defaultPort(b) && a.protocol === b.protocol)
-      return true;
-    return a.protocol === b.protocol && a.hostname === b.hostname;
+    return ["http:", "https:"].includes(a.protocol) && a.origin === b.origin;
   } catch {
     return false;
   }

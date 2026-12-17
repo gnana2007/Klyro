@@ -14,6 +14,7 @@ export default function DiscoveryPanel({ request, onSelect }: {
   onSelect: (address: string, fromBlock: string, ensName?: string) => void;
 }) {
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
+  const [monitoringSupported, setMonitoringSupported] = useState(true);
   const [monitors, setMonitors] = useState<Monitor[]>([]);
   const [loading, setLoading] = useState(false);
   const [pending, setPending] = useState("");
@@ -23,7 +24,7 @@ export default function DiscoveryPanel({ request, onSelect }: {
   const [interval, setIntervalMinutes] = useState(60);
   const [windowBlocks, setWindowBlocks] = useState(2000);
   async function refreshMonitors() {
-    try { const data = await request("monitors"); setMonitors((data.monitors ?? []).filter((item: Monitor) => item.chainId === 11155111)); }
+    try { const data = await request("monitors"); setMonitoringSupported(data.scheduler?.supported !== false); setMonitors((data.monitors ?? []).filter((item: Monitor) => item.chainId === 11155111)); }
     catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { void refreshMonitors(); }, []);
@@ -65,13 +66,14 @@ export default function DiscoveryPanel({ request, onSelect }: {
     <div className="section-head"><div><span className="section-index">Sepolia / live discovery</span><h2>Find hooks without an address</h2></div><button type="button" className="quiet" onClick={discover} disabled={loading}>{loading ? "Reading PoolManager logs…" : "Discover recent hooks"}</button></div>
     <p>Read actual Uniswap v4 PoolManager initialization events from a recent Sepolia block window. Select a hook to investigate or start interval monitoring.</p>
     <label className="discovery-window">Search window <select value={windowBlocks} onChange={(event) => setWindowBlocks(Number(event.target.value))}><option value={2000}>2,000 blocks</option><option value={5000}>5,000 blocks</option><option value={10000}>10,000 blocks</option></select></label>
+    {!monitoringSupported && <p className="notice">Scheduled monitoring is unavailable on this host. Investigate a hook manually, or configure a persistent server for interval scans.</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
     {message && <p className="notice" role="status">{message}</p>}
     {discovery && <>
       <p className="muted">Observed blocks <code>{discovery.fromBlock}–{discovery.toBlock}</code>. {discovery.hooks.length} distinct hook address{discovery.hooks.length === 1 ? "" : "es"} in this window.</p>
       {discovery.hooks.length ? <div className="discovery-list">{discovery.hooks.map((hook) => <article key={hook.address}>
         <code title={hook.address}>{hook.address}</code><span>{hook.pools} pool initialization{hook.pools === 1 ? "" : "s"} · last seen block {hook.lastSeenBlock}</span>
-        <div className="inline"><button type="button" className="quiet" onClick={() => onSelect(hook.address, hook.firstSeenBlock)}>Use in investigation</button><button type="button" className="quiet" disabled={pending === hook.address} onClick={() => monitor(hook.address)}>{pending === hook.address ? "Saving…" : "Monitor hook"}</button></div>
+        <div className="inline"><button type="button" className="quiet" onClick={() => onSelect(hook.address, hook.firstSeenBlock)}>Use in investigation</button><button type="button" className="quiet" disabled={!monitoringSupported || pending === hook.address} onClick={() => monitor(hook.address)}>{pending === hook.address ? "Saving…" : "Monitor hook"}</button></div>
       </article>)}</div> : <p className="notice">No nonzero hook address appeared in this bounded window. Try again later or enter an address or ENS name below.</p>}
       <p className="muted">{discovery.notice}</p>
     </>}

@@ -102,9 +102,11 @@ export async function runScan(
     onStage("Connecting to chain");
     const snapshot = await scanHook(input, onStage);
     snapshot.id = id;
-    db.saveSnapshot(snapshot, hooks.trigger ?? "manual");
+    db.saveSnapshot(snapshot, hooks.trigger ?? "manual", false);
+    db.stageJob(id, "running", "Recording activity ledger");
     try {
       await persistScanRelations(snapshot);
+      db.stageJob(id, "complete", "Scan complete");
     } catch (error) {
       // The snapshot above is the hashed, truthful record. Relational rows are
       // derived convenience data; failing to write them must not discard a
@@ -113,6 +115,8 @@ export async function runScan(
         "relational persistence failed for scan " + id,
         error instanceof Error ? error.message : error,
       );
+      db.stageJob(id, "complete", "Scan complete; activity ledger unavailable",
+        "Activity indexing failed. Rescan to retry; the saved observation is still available.");
     }
     return snapshot;
   } catch (error) {
